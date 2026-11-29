@@ -8,20 +8,24 @@ export interface EvidenceFormProps {
  selectedPersonId?: string | null; asOf: string; disabled?: boolean;
  onOpenSaved: (interactionId: string) => void;
  initialChange?: EvidenceChange;
+ initialDraft?: InteractionDraft;
 }
 const newRequestId = () => crypto.randomUUID();
-export function EvidenceForm({companyId, people, relations = [], saveInteraction, selectedPersonId, asOf, disabled, onOpenSaved, initialChange}: EvidenceFormProps) {
- const requestId = useRef(newRequestId());
- const [personId,setPersonId]=useState(selectedPersonId ?? ''); const [date,setDate]=useState(asOf);
- const [kind,setKind]=useState<'interview'|'feedback'>('interview'); const [source,setSource]=useState('');
- const [excerpt,setExcerpt]=useState(''); const [owner,setOwner]=useState(''); const [department,setDepartment]=useState('');
- const [summary,setSummary]=useState(''); const [channel,setChannel]=useState('Встреча'); const [sentiment,setSentiment]=useState('Нейтральная');
- const [mentioned,setMentioned]=useState<string[]>([]); const [format,setFormat]=useState(''); const [topic,setTopic]=useState('');
- const [preferredChannel,setPreferredChannel]=useState('');
- const [initiative,setInitiative]=useState(false); const [resumption,setResumption]=useState(false);
- const [approval,setApproval]=useState(false); const [requestedOn,setRequestedOn]=useState('');
- const [competitor,setCompetitor]=useState(''); const [reason,setReason]=useState(''); const [outcome,setOutcome]=useState<'previous'|'current'|'unknown'>('unknown');
- const [ambiguous,setAmbiguous]=useState<string[]>([]); const [reviewed,setReviewed]=useState(false); const [saving,setSaving]=useState(false);
+export function EvidenceForm({companyId, people, relations = [], saveInteraction, selectedPersonId, asOf, disabled, onOpenSaved, initialChange, initialDraft}: EvidenceFormProps) {
+ const evidence = initialDraft?.evidence;
+ const requestId = useRef(initialDraft?.requestId ?? newRequestId());
+ const [personId,setPersonId]=useState(initialDraft?.personId ?? selectedPersonId ?? ''); const [date,setDate]=useState(initialDraft?.date ?? asOf);
+ const [kind,setKind]=useState<'interview'|'feedback'>(evidence?.kind ?? 'interview'); const [source,setSource]=useState(evidence?.sourceLabel ?? '');
+ const [excerpt,setExcerpt]=useState(evidence?.sourceExcerpt ?? ''); const [owner,setOwner]=useState(initialDraft?.ourOwner ?? ''); const [department,setDepartment]=useState(initialDraft?.ourDepartment ?? '');
+ const [summary,setSummary]=useState(initialDraft?.summary ?? ''); const [channel,setChannel]=useState(initialDraft?.channel ?? 'Встреча'); const [sentiment,setSentiment]=useState(initialDraft?.sentiment ?? 'Нейтральная');
+ const [mentioned,setMentioned]=useState<string[]>(evidence?.mentionedPersonIds ?? []); const [format,setFormat]=useState(evidence?.preferences?.format ?? ''); const [topic,setTopic]=useState(evidence?.preferences?.topics?.join(', ') ?? '');
+ const [preferredChannel,setPreferredChannel]=useState(evidence?.preferences?.channel ?? '');
+ const [initiative,setInitiative]=useState(evidence?.signals?.some(signal=>signal.kind==='initiative') ?? false); const [resumption,setResumption]=useState(evidence?.signals?.some(signal=>signal.kind==='resumption') ?? false);
+ const approvalSignal=evidence?.signals?.find(signal=>signal.kind==='approval');
+ const [approval,setApproval]=useState(Boolean(approvalSignal)); const [requestedOn,setRequestedOn]=useState(approvalSignal?.requestedOn ?? '');
+ const [competitor,setCompetitor]=useState(evidence?.competitor?.name ?? ''); const [reason,setReason]=useState(evidence?.competitor?.reason ?? ''); const [outcome,setOutcome]=useState<'previous'|'current'|'unknown'>(evidence?.competitor?.outcome ?? 'unknown');
+ const [ambiguous,setAmbiguous]=useState<string[]>([]); const [reviewed,setReviewed]=useState(Boolean(initialDraft)); const [saving,setSaving]=useState(false);
+ const [showPreparedFields,setShowPreparedFields]=useState(false);
  const [error,setError]=useState(''); const [saved,setSaved]=useState('');
  const inFlight=useRef(false);
  const [changeKind,setChangeKind]=useState<'none'|'role'|'relation-strength'>(initialChange?.kind ?? 'none');
@@ -52,8 +56,15 @@ export function EvidenceForm({companyId, people, relations = [], saveInteraction
  return <section className="input-card" aria-label="Новое наблюдение"><h2>Интервью или обратная связь</h2>
  {saved ? <><p role="status">Запись сохранена.</p><Button onClick={()=>onOpenSaved(saved)}>Открыть на карте</Button></> : <>
  <fieldset disabled={saving} aria-label="Черновик наблюдения">
+ {initialDraft&&<div className="demo-prepared">
+  <strong>{name(personId)}</strong>
+  <p className="demo-touch"><time dateTime={date}>{date.split('-').reverse().join('.')}</time><span>{channel}</span></p>
+  <p>{summary}</p>
+  <Button variant="ghost" aria-expanded={showPreparedFields} aria-controls="prepared-fields" onClick={()=>setShowPreparedFields(value=>!value)}>Поля наблюдения</Button>
+ </div>}
+ <div id={initialDraft?'prepared-fields':undefined} hidden={Boolean(initialDraft)&&!showPreparedFields}>
  <div className="proposal-fields">
- <label>Контакт<Select value={personId} onChange={e=>setPersonId(e.target.value)}><option value="">Выберите контакт</option>{people.map(p=><option key={p.id} value={p.id}>{p.name} · {p.department} · {p.title}</option>)}</Select></label>
+ <label>Контакт<Select value={personId} onChange={e=>setPersonId(e.target.value)}><option value="">Выберите контакт</option>{people.map(p=><option key={p.id} value={p.id}>{p.name} — {p.title} ({p.department})</option>)}</Select></label>
  <label>Дата<Input type="date" value={date} max={asOf} onChange={e=>setDate(e.target.value)}/></label>
  <label>Вид<Select value={kind} onChange={e=>setKind(e.target.value as 'interview'|'feedback')}><option value="interview">Интервью</option><option value="feedback">Обратная связь</option></Select></label>
  <label>Источник<Input value={source} onChange={e=>setSource(e.target.value)}/></label><label>Канал касания<Input value={channel} onChange={e=>setChannel(e.target.value)}/></label>
@@ -61,9 +72,9 @@ export function EvidenceForm({companyId, people, relations = [], saveInteraction
  <label>Краткое содержание<Input value={summary} onChange={e=>setSummary(e.target.value)}/></label><label>Оценка<Input value={sentiment} onChange={e=>setSentiment(e.target.value)}/></label>
  </div><label htmlFor="evidence-excerpt">Исходный фрагмент</label><textarea id="evidence-excerpt" rows={5} value={excerpt} onChange={e=>{setExcerpt(e.target.value);setReviewed(false);setConfirmed(false)}}/>
  <Button disabled={!excerpt.trim()||disabled} onClick={analyze}>Разобрать и проверить</Button>
- {reviewed&&<div><p>Проверьте предложения: пустой разбор не мешает сохранить запись. Упоминания относятся к названным людям, предпочтения — к собеседнику.</p>
+ {reviewed&&<div><p>Проверьте упоминания и предпочтения перед сохранением.</p>
  {ambiguous.length>0&&<p role="status">Неоднозначные имена: {ambiguous.join(', ')}. Выберите нужную карточку.</p>}
- <fieldset><legend>Упомянутые контакты</legend>{people.map(p=><label key={p.id}><input type="checkbox" checked={mentioned.includes(p.id)} onChange={e=>setMentioned(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name} · {p.department} · {p.title}</label>)}</fieldset>
+ <fieldset><legend>Упомянутые контакты</legend>{people.map(p=><label key={p.id}><input type="checkbox" checked={mentioned.includes(p.id)} onChange={e=>setMentioned(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/> {p.name} — {p.title} ({p.department})</label>)}</fieldset>
  <div className="proposal-fields"><label>Предпочтительный канал связи<Input value={preferredChannel} onChange={e=>setPreferredChannel(e.target.value)}/></label><label>Предпочтительный формат<Input value={format} onChange={e=>setFormat(e.target.value)}/></label><label>Темы через запятую<Input value={topic} onChange={e=>setTopic(e.target.value)}/></label><label>Поставщик<Input value={competitor} onChange={e=>setCompetitor(e.target.value)}/></label><label>Статус поставщика<Select value={outcome} onChange={e=>setOutcome(e.target.value as 'previous'|'current'|'unknown')}><option value="unknown">Неизвестен</option><option value="previous">Прежний</option><option value="current">Текущий</option></Select></label><label>Причина со слов контакта<Input value={reason} onChange={e=>setReason(e.target.value)}/></label></div>
  <fieldset><legend>Подтверждённые сигналы из источника (необязательно)</legend>
  <label>Контакт предложил следующий шаг<input type="checkbox" checked={initiative} onChange={e=>setInitiative(e.target.checked)}/></label>
@@ -75,14 +86,16 @@ export function EvidenceForm({companyId, people, relations = [], saveInteraction
  <fieldset><legend>Необязательное изменение карты</legend>
  <p>Можно подтвердить одну правку вместе с записью. Отклонение не помешает сохранить интервью.</p>
  <label>Тип изменения<Select value={changeKind} onChange={e=>{setChangeKind(e.target.value as 'none'|'role'|'relation-strength');setConfirmed(false)}}><option value="none">Без изменения</option><option value="role">Роль контакта</option><option value="relation-strength">Сила связи</option></Select></label>
- {changeKind==='role'&&<div className="proposal-fields"><label>Контакт для изменения роли<Select value={changePersonId} onChange={e=>{setChangePersonId(e.target.value);setConfirmed(false)}}><option value="">Выберите контакт</option>{companyPeople.map(p=><option key={p.id} value={p.id}>{p.name} · {p.department} · {p.title}</option>)}</Select></label><label>Новая роль<Select value={newRole} onChange={e=>{setNewRole(e.target.value as Role|'');setConfirmed(false)}}><option value="">Выберите роль</option>{Object.entries(roles).map(([value,label])=><option key={value} value={value}>{label}</option>)}</Select></label></div>}
- {changeKind==='relation-strength'&&<div className="proposal-fields"><label>Связь<Select value={changeRelationId} onChange={e=>{setChangeRelationId(e.target.value);setConfirmed(false)}}><option value="">Выберите связь</option>{companyRelations.map(r=><option key={r.id} value={r.id}>{name(r.from)} ↔ {name(r.to)} · {relationTypes[r.type]}</option>)}</Select></label><label>Новая сила<Select value={newStrength} onChange={e=>{setNewStrength(e.target.value);setConfirmed(false)}}><option value="">Выберите силу</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}/5</option>)}</Select></label></div>}
- {changeKind!=='none'&&<>{change && <p role="status">{change.kind==='role' && changePerson ? `Роль: ${changePerson.name} · ${changePerson.department} — ${roles[changePerson.decisionRole]} → ${roles[change.role]}.` : change.kind==='relation-strength' && changeRelation ? `Сила связи: ${name(changeRelation.from)} ↔ ${name(changeRelation.to)} · ${relationTypes[changeRelation.type]} — ${changeRelation.strength}/5 → ${change.strength}/5.` : ''}</p>}
+ {changeKind==='role'&&<div className="proposal-fields"><label>Контакт для изменения роли<Select value={changePersonId} onChange={e=>{setChangePersonId(e.target.value);setConfirmed(false)}}><option value="">Выберите контакт</option>{companyPeople.map(p=><option key={p.id} value={p.id}>{p.name} — {p.title} ({p.department})</option>)}</Select></label><label>Новая роль<Select value={newRole} onChange={e=>{setNewRole(e.target.value as Role|'');setConfirmed(false)}}><option value="">Выберите роль</option>{Object.entries(roles).map(([value,label])=><option key={value} value={value}>{label}</option>)}</Select></label></div>}
+ {changeKind==='relation-strength'&&<div className="proposal-fields"><label>Связь<Select value={changeRelationId} onChange={e=>{setChangeRelationId(e.target.value);setConfirmed(false)}}><option value="">Выберите связь</option>{companyRelations.map(r=><option key={r.id} value={r.id}>{name(r.from)} ↔ {name(r.to)} ({relationTypes[r.type]})</option>)}</Select></label><label>Новая сила<Select value={newStrength} onChange={e=>{setNewStrength(e.target.value);setConfirmed(false)}}><option value="">Выберите силу</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}/5</option>)}</Select></label></div>}
+ {changeKind!=='none'&&<>{change && <p role="status">{change.kind==='role' && changePerson ? `Роль: ${changePerson.name} (${changePerson.department}) — ${roles[changePerson.decisionRole]} → ${roles[change.role]}.` : change.kind==='relation-strength' && changeRelation ? `Сила связи: ${name(changeRelation.from)} ↔ ${name(changeRelation.to)} (${relationTypes[changeRelation.type]}) — ${changeRelation.strength}/5 → ${change.strength}/5.` : ''}</p>}
  {!change&&<p>Выберите существующий контакт или связь и новое значение, отличное от текущего.</p>}
  <label><input type="checkbox" checked={confirmed} disabled={!change} onChange={e=>setConfirmed(e.target.checked)}/> Подтверждаю эту правку вместе с интервью</label>
  <Button onClick={rejectChange}>Отклонить правку</Button></>}
  </fieldset>
- <Button variant="primary" disabled={disabled||saving} onClick={()=>void save()}>{saving?'Сохраняем…':'Сохранить'}</Button></div>}
+ </div>}
+ </div>
+ {reviewed&&<div className={initialDraft?'demo-prepared-controls':undefined}><Button variant="primary" disabled={disabled||saving} onClick={()=>void save()}>{saving?'Сохраняем…':'Сохранить'}</Button></div>}
  {error&&<p role="alert" className="proposal-error">{error}</p>}</fieldset></>}
  </section>
 }
